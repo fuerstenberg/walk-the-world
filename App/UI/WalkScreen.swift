@@ -4,6 +4,7 @@ import WalkCore
 
 let mainWindowID = "main"
 
+/// Bedienung über der Straßenansicht; die Ansicht selbst liegt dauerhaft in `RootView`.
 struct WalkScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openSettings) private var openSettings
@@ -12,11 +13,6 @@ struct WalkScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color(red: 0.08, green: 0.09, blue: 0.11).ignoresSafeArea()
-            if let bridge = app.streetView as? StreetViewBridge {
-                StreetViewView(webView: bridge.webView).ignoresSafeArea()
-                    .opacity(app.streetViewProblem == nil ? 1 : 0)
-            }
             if let problem = app.streetViewProblem { hint(problem) }
             VStack(spacing: 14) {
                 if !app.turns.isEmpty, app.streetViewProblem == nil { arrows }
@@ -25,6 +21,7 @@ struct WalkScreen: View {
             // Unten Platz lassen, damit Googles Logo und Copyright sichtbar bleiben.
             .padding(.horizontal, 16).padding(.bottom, 30)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .sheet(isPresented: $showsHistory) { HistorySheet() }
         .onAppear(perform: watchArrowKeys)
         .onDisappear { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }; keyMonitor = nil }

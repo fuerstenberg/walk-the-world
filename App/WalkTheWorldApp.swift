@@ -52,26 +52,3 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { app?.save() }
 }
-
-struct RootView: View {
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        Group {
-            switch app.screen {
-            case .profiles: ProfilePickerView()
-            case .start: StartLocationView()
-            case .walk: WalkScreen()
-            }
-        }
-        .overlay(alignment: .top) {
-            if let message = app.message {
-                Text(message).padding(.horizontal, 14).padding(.vertical, 8)
-                    .foregroundStyle(.white).background(.red, in: Capsule()).padding(.top, 24)
-                    .task(id: message) {
-                        try? await Task.sleep(for: .seconds(5))
-                        if !Task.isCancelled { app.message = nil }
-                    }
-            }
-        }
-    }
-}
