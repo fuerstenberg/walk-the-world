@@ -5,12 +5,36 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
+            StreetSettings().tabItem { Label("Straßenansicht", systemImage: "road.lanes") }
             GoogleSettings().tabItem { Label("Google", systemImage: "key") }
             PadSettings().tabItem { Label("Pad", systemImage: "figure.walk") }
             HotkeySettings().tabItem { Label("Tastenkürzel", systemImage: "keyboard") }
             ProfileSettings().tabItem { Label("Profile", systemImage: "person.2") }
         }
         .frame(width: 540, height: 400)
+    }
+}
+
+private struct StreetSettings: View {
+    @Environment(AppModel.self) private var app
+    private var factor: String { app.streetFactor.formatted(.number.locale(Locale(identifier: "de_DE"))) }
+
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Section {
+                LabeledContent("Geschwindigkeit", value: "\(factor)-fach")
+                Slider(value: $app.streetFactor, in: AppModel.streetFactors, step: 0.5) {
+                    Text("Geschwindigkeit der Straßenansicht")
+                } minimumValueLabel: { Text("1×") } maximumValueLabel: { Text("5×") }
+                .labelsHidden()
+                .accessibilityValue("\(factor)-fach")
+            } footer: {
+                Text("1 m auf dem Pad sind \(factor) m in der Straßenansicht. Distanz, Schritte und Energie zählen weiter deine echte Strecke.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

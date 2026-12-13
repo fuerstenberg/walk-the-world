@@ -26,7 +26,8 @@ import WalkCore
         let app = AppModel(context: container.mainContext,
                            treadmill: simulate ? SimulatedTreadmill() : BluetoothTreadmill(),
                            streetView: StreetViewBridge(),
-                           apiKey: { noKey ? "" : KeychainStore.googleKey() })
+                           apiKey: { noKey ? "" : KeychainStore.googleKey() },
+                           countryAt: Country.name)
         _app = State(initialValue: app)
         delegate.app = app
         Hotkeys.register(app)
@@ -36,7 +37,7 @@ import WalkCore
     var body: some Scene {
         Window("Walk the World", id: mainWindowID) {
             RootView().environment(app).modelContainer(container)
-                .frame(minWidth: 1000, minHeight: 600)
+                .frame(minWidth: 1080, minHeight: 600)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 760)

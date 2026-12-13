@@ -55,6 +55,17 @@ Tools/BLEScan/scan.sh             # nur lauschen
 Tools/BLEScan/scan.sh --connect   # verbinden und Rohdaten mitschneiden, ohne Steuerbefehle
 ```
 
+## Zufälliger Ort
+
+Der Würfel in der Leiste unten bringt dich sofort an einen zufälligen Ort der Welt, auch mitten im Lauf; der Lauf zählt
+weiter. Unter der Straße stehen Land und Ort. Das Land fragt die App bei gesuchten Orten und unterwegs etwa jeden
+Kilometer bei Apple ab.
+
+## Schneller durch die Straßen
+
+Einstellungen (⌘,) → Straßenansicht: Faktor 1 bis 5. Bei 5 sind 1 m auf dem Pad 5 m in der Straßenansicht. Distanz,
+Schritte und Energie zählen weiter die echte Strecke; die Route auf der Karte im Verlauf ist entsprechend länger.
+
 ## Tastenkürzel
 
 | Kürzel | Wirkung |

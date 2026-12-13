@@ -47,17 +47,26 @@ import WalkCore
     func setSpeed(kmh: Double) async throws { commands.append("speed \(kmh)") }
 }
 
+/// Merkt sich Werte nur im Speicher, damit Tests keine Einstellungen auf dem Mac hinterlassen.
+final class MemoryDefaults: UserDefaults {
+    private var values: [String: Double] = [:]
+    override func double(forKey key: String) -> Double { values[key] ?? 0 }
+    override func set(_ value: Double, forKey key: String) { values[key] = value }
+}
+
 @MainActor struct AppModelTests {
     let street = FakeStreet(), belt = FakeBelt()
     let context: ModelContext
     let app: AppModel
     let profile = Profile(name: "René", colorHex: "#4A90D9")
+    let defaults: UserDefaults
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
     init() throws {
         context = try makeContext()
         context.insert(profile)
-        app = AppModel(context: context, treadmill: belt, streetView: street, apiKey: { "k" })
+        defaults = MemoryDefaults()
+        app = AppModel(context: context, treadmill: belt, streetView: street, apiKey: { "k" }, defaults: defaults)
         app.handle(.connected(name: "Test"))
     }
 
@@ -79,6 +88,39 @@ import WalkCore
         #expect(s.placeName == "Ort" && s.startLat == 0)
         #expect(profile.lastHeading == 90)
         #expect(abs(profile.lastLng! - 30 / 111_194.93) < 1e-9)
+    }
+
+    @Test func factorMovesStreetFasterButCountsRealMetres() async throws {
+        app.streetFactor = 5
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        walk(app, from: 0, to: 10, at: 0)
+        for _ in 0..<10 { await app.tick(now: t0 + 10) }
+        #expect(street.stepped.count == 5)
+        let s = try #require(profile.sessions.first)
+        #expect(s.distanceM == 10 && app.totals.distanceM == 10)
+    }
+
+    @Test func reloadingDoesNotMultiplyPendingMetresAgain() async {
+        app.streetFactor = 5
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        walk(app, from: 0, to: 4, at: 0)
+        await app.reloadStreetView()
+        #expect(app.walker.budgetM == 20)
+    }
+
+    @Test func factorIsRememberedAndStaysInRange() {
+        func model() -> AppModel {
+            AppModel(context: context, treadmill: belt, streetView: street, apiKey: { "k" }, defaults: defaults)
+        }
+        #expect(model().streetFactor == 1)
+        model().streetFactor = 2.5
+        #expect(model().streetFactor == 2.5)
+        defaults.set(50.0, forKey: "streetFactor")
+        #expect(model().streetFactor == 5)
+        defaults.set(-1.0, forKey: "streetFactor")
+        #expect(model().streetFactor == 1)
     }
 
     @Test func standingBeltKeepsPictureStill() async {
@@ -119,6 +161,81 @@ import WalkCore
         #expect(await app.startWalk(at: .random) == .noCoverage)
         #expect(street.jumps.count == 10)
         #expect(Set(street.jumps).count == 10)
+    }
+
+    @Test func randomButtonJumpsToAnotherPlaceWithCountry() async throws {
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        for _ in 0..<5 {
+            let before = app.placeName
+            await app.jumpToRandomPlace()
+            let here = try #require(RandomPlaces.all.first { $0.name == app.placeName })
+            #expect(app.placeName != before)
+            #expect(app.country == here.country)
+            #expect(street.jumps.last == here.coordinate)
+        }
+        #expect(app.message == nil && belt.commands.isEmpty)
+    }
+
+    @Test func failedRandomJumpKeepsPlaceAndSaysWhy() async {
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        street.online = false
+        await app.jumpToRandomPlace()
+        #expect(app.placeName == "Ort" && app.currentNode != nil && app.message != nil)
+        app.message = nil
+        street.online = true
+        street.covered = false
+        await app.jumpToRandomPlace()
+        #expect(app.placeName == "Ort" && app.message != nil)
+    }
+
+    @Test func randomJumpDuringWalkContinuesSameSession() async {
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        walk(app, from: 0, to: 40, at: 0)
+        await app.jumpToRandomPlace()
+        walk(app, from: 40, to: 60, at: 41)
+        #expect(profile.sessions.count == 1 && app.totals.distanceM == 60)
+    }
+
+    @Test func countryIsLookedUpForSearchedAndResumedPlaces() async {
+        let app = AppModel(context: context, treadmill: belt, streetView: street, apiKey: { "k" }, defaults: defaults,
+                           countryAt: { $0.lat == 0 ? "Gabun" : nil })
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        await app.countryLookup?.value
+        #expect(app.country == "Gabun")
+        await app.jumpToRandomPlace()
+        #expect(app.country != "Gabun")
+        profile.lastLat = 0; profile.lastLng = 0
+        _ = await app.startWalk(at: .resume)
+        await app.countryLookup?.value
+        #expect(app.country == "Gabun")
+    }
+
+    @Test func countryFollowsAcrossBorder() async {
+        var answer: String? = nil            // zuerst offline
+        let app = AppModel(context: context, treadmill: belt, streetView: street, apiKey: { "k" }, defaults: defaults,
+                           countryAt: { _ in answer })
+        app.streetFactor = 5
+        app.select(profile, now: t0)
+        _ = await app.startWalk(at: place())
+        await app.countryLookup?.value
+        #expect(app.country == nil)
+        answer = "Gabun"
+        walk(app, from: 0, to: 220, at: 0)
+        for _ in 0..<110 { await app.tick(now: t0 + 220) }
+        await app.countryLookup?.value
+        #expect(app.country == "Gabun")
+    }
+
+    @Test func placeLineNamesCountryOnce() {
+        #expect(Format.place("Rom, Via Appia", country: "Italien") == "Italien · Rom, Via Appia")
+        #expect(Format.place("Singapur", country: "Singapur") == "Singapur")
+        #expect(Format.place(nil, country: "Italien") == "Italien")
+        #expect(Format.place("Ort", country: nil) == "Ort")
+        #expect(Format.place(nil, country: nil) == nil)
     }
 
     @Test func searchedPlaceWithoutCoverageIsReported() async {

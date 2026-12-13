@@ -24,14 +24,22 @@ enum Screen { case profiles, start, walk }
     private(set) var walker = Walker(heading: 0)
     private(set) var currentNode: PanoNode?
     private(set) var placeName: String?
+    private(set) var country: String?
     private(set) var streetViewProblem: String?
     private(set) var isStarting = false
     var message: String?
+    static let streetFactors = 1.0...5.0
+    /// So viele Meter geht es in der Straßenansicht pro gelaufenem Meter voran. Gezählt wird immer die echte Strecke.
+    var streetFactor: Double {
+        didSet { defaults.set(streetFactor, forKey: "streetFactor") }
+    }
 
     let treadmill: any Treadmill
     let streetView: any StreetViewing
     private let context: ModelContext
     private let apiKey: () -> String?
+    private let defaults: UserDefaults
+    private let countryAt: (Coordinate) async -> String?
 
     private var tracker: SessionTracker?
     private var session: WalkSession?
@@ -44,6 +52,8 @@ enum Screen { case profiles, start, walk }
     private var startToken = 0
     private var crashes = 0
     private var awake: NSObjectProtocol?
+    private(set) var countryLookup: Task<Void, Never>?
+    private var countryCheckedAt: Coordinate?
 
     var isBeltRunning: Bool { (sample?.speedKmh ?? 0) > 0 }
     /// Im Zweifel Stopp: auch beim Anlaufen und solange das Pad seinen Zustand noch nicht gemeldet hat.
@@ -54,7 +64,12 @@ enum Screen { case profiles, start, walk }
         return Set(walker.options(at: currentNode).keys)
     }
 
-    init(context: ModelContext, treadmill: any Treadmill, streetView: any StreetViewing, apiKey: @escaping () -> String?) {
+    init(context: ModelContext, treadmill: any Treadmill, streetView: any StreetViewing, apiKey: @escaping () -> String?,
+         defaults: UserDefaults = .standard, countryAt: @escaping (Coordinate) async -> String? = { _ in nil }) {
+        self.defaults = defaults
+        self.countryAt = countryAt
+        // Nicht gesetzt liest sich als 0 und wird zu 1.
+        streetFactor = min(max(defaults.double(forKey: "streetFactor"), Self.streetFactors.lowerBound), Self.streetFactors.upperBound)
         self.context = context
         self.treadmill = treadmill
         self.streetView = streetView
@@ -72,8 +87,10 @@ enum Screen { case profiles, start, walk }
         Task { for await s in treadmill.samples { handle(s) } }
         Task {
             while true {
+                // Ladezeit anrechnen, sonst bleibt die Straße bei hohem Faktor hinter dem Laufen zurück.
+                let next = ContinuousClock.now + .milliseconds(700)
                 await tick(now: .now)
-                try? await Task.sleep(for: .milliseconds(700))
+                try? await Task.sleep(until: max(next, .now + .milliseconds(100)))
             }
         }
         treadmill.connect()
@@ -88,6 +105,7 @@ enum Screen { case profiles, start, walk }
             activeProfile = profile
             currentNode = nil
             placeName = nil
+            setCountry(nil)
             lastChoice = nil
             tracker = resumeTracker(for: profile, now: now)
             totals = tracker?.totals ?? SessionTotals()
@@ -128,7 +146,7 @@ enum Screen { case profiles, start, walk }
         guard let key = apiKey() else {
             isStarting = false
             currentNode = nil
-            if case .place(_, let name) = choice { placeName = name }
+            if case .place(_, let name) = choice { placeName = name; setCountry(nil) }
             return showProblem("Für die Straßenansicht fehlt noch der Google-Schlüssel.", choice)
         }
         isStarting = true
@@ -138,7 +156,7 @@ enum Screen { case profiles, start, walk }
             try await streetView.start(apiKey: key)
             guard token == startToken else { return .cancelled }
 
-            var arrival: Arrival?, name: String?
+            var arrival: Arrival?, name: String?, country: String?
             switch choice {
             case .resume:
                 guard let p = activeProfile, let c = p.lastCoordinate else { return .noCoverage }
@@ -154,6 +172,7 @@ enum Screen { case profiles, start, walk }
                     guard token == startToken, let place = RandomPlaces.pick(using: &rng, excluding: tried) else { break }
                     tried.insert(place.name)
                     name = place.name
+                    country = place.country
                     arrival = try await streetView.jump(to: place.coordinate, heading: nil)
                 }
             }
@@ -161,12 +180,21 @@ enum Screen { case profiles, start, walk }
             // Google meldet einen falschen Schlüssel manchmal erst während des Sprungs.
             if let problem = streetViewProblem { return showProblem(problem, choice) }
             guard let arrival else { return .noCoverage }
-            arrive(arrival, name: name, choice: choice)
+            arrive(arrival, name: name, country: country, choice: choice)
             return .ok
         } catch {
             guard token == startToken else { return .cancelled }
             if let problem = streetViewProblem { return showProblem(problem, choice) }
             return .offline
+        }
+    }
+
+    /// Für den Knopf in der Leiste. Klappt der Sprung nicht, bleibt es beim bisherigen Ort.
+    func jumpToRandomPlace() async {
+        switch await startWalk(at: .random) {
+        case .ok, .noKey, .cancelled: break
+        case .offline: message = "Die Straßenansicht ist gerade nicht erreichbar."
+        case .noCoverage: message = "Kein Ort mit Straßenansicht gefunden. Bitte noch einmal versuchen."
         }
     }
 
@@ -182,7 +210,10 @@ enum Screen { case profiles, start, walk }
         isStarting = false
     }
 
-    private func arrive(_ a: Arrival, name: String?, choice: StartChoice) {
+    private func arrive(_ a: Arrival, name: String?, country: String?, choice: StartChoice) {
+        // Beim Neuladen am selben Ort stehen lassen, bis die Abfrage antwortet.
+        if country != nil || choice != .resume { setCountry(country) }
+        if country == nil { lookUpCountry(at: a.node.coordinate) } else { countryCheckedAt = a.node.coordinate }
         walker = Walker(heading: a.heading)
         currentNode = a.node
         placeName = name
@@ -191,6 +222,22 @@ enum Screen { case profiles, start, walk }
         remember()
         save()
         screen = .walk
+    }
+
+    private func setCountry(_ name: String?) {
+        countryLookup?.cancel()
+        countryLookup = nil
+        countryCheckedAt = nil
+        country = name
+    }
+
+    private func lookUpCountry(at c: Coordinate) {
+        countryLookup?.cancel()
+        countryCheckedAt = c
+        countryLookup = Task {
+            let found = await countryAt(c)
+            if !Task.isCancelled, let found { country = found }
+        }
     }
 
     /// Nach neuem Schlüssel oder Absturz der Web-Ansicht: am selben Ort weitermachen.
@@ -241,7 +288,7 @@ enum Screen { case profiles, start, walk }
         case nil: break
         }
         totals = tracker!.totals
-        if currentNode != nil { walker.credit(delta) }
+        if currentNode != nil { walker.credit(delta * streetFactor) }
         if let session {
             session.sessionTotals = totals
             session.lastActivityAt = tracker!.lastActivity ?? s.timestamp
@@ -317,6 +364,8 @@ enum Screen { case profiles, start, walk }
             walker.didMove(from: from, to: to, via: link)
             currentNode = to
             if let session { session.track.append(to.coordinate) }
+            // Ab und zu nachsehen: Der Weg kann über eine Grenze führen, die erste Abfrage kann offline gewesen sein.
+            if countryCheckedAt.map({ Geo.distance($0, to.coordinate) >= 1000 }) ?? true { lookUpCountry(at: to.coordinate) }
             remember()
         } catch {
             retryAfter = now + 10       // Guthaben bleibt stehen und wird später nachgeholt

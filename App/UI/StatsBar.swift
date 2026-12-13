@@ -14,16 +14,8 @@ struct StatsBar: View {
             value(Format.duration(app.totals.durationS), "Dauer")
             value(Format.count(app.totals.steps), "Schritte")
             value(Format.energy(app.totals.kcal), "Energie")
-            VStack(alignment: .leading, spacing: 2) {
-                Label(app.currentNode?.description ?? app.placeName ?? "Kein Ort", systemImage: "mappin.and.ellipse")
-                    .font(.system(size: 14, weight: .medium))
-                HStack(spacing: 5) {
-                    Circle().fill(app.status.isConnected ? .green : .orange).frame(width: 7, height: 7)
-                    Text(app.currentNode?.description != nil && app.status.isConnected ? app.placeName ?? app.status.label : app.status.label)
-                }
-                .font(.system(size: 12)).opacity(0.85)
-            }
-            .lineLimit(1).frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
+            location
+            randomPlace
             if let p = app.activeProfile { ProfileDot(profile: p, size: 26).padding(.trailing, -12) }
             menu
             controls
@@ -32,6 +24,35 @@ struct StatsBar: View {
         .padding(.horizontal, 20).padding(.vertical, 12)
         .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 18))
         .environment(\.colorScheme, .dark)
+    }
+
+    private var location: some View {
+        let street = app.currentNode?.description
+        let place = Format.place(street == nil ? nil : app.placeName, country: app.country)
+        return VStack(alignment: .leading, spacing: 2) {
+            Label(street ?? app.placeName ?? "Kein Ort", systemImage: "mappin.and.ellipse")
+                .font(.system(size: 14, weight: .medium))
+            Group {
+                if let place { Text(place) }
+                // Der Zustand des Pads braucht nur dann eine eigene Zeile, wenn etwas fehlt.
+                if place == nil || !app.status.isConnected {
+                    HStack(spacing: 5) {
+                        Circle().fill(app.status.isConnected ? .green : .orange).frame(width: 7, height: 7)
+                        Text(app.status.label)
+                    }
+                }
+            }
+            .font(.system(size: 12)).opacity(0.85)
+        }
+        .lineLimit(1).frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
+        .help([street, place].compactMap { $0 }.joined(separator: "\n"))
+    }
+
+    private var randomPlace: some View {
+        round("dice.fill", "Zufälliger Ort") { await app.jumpToRandomPlace() }
+            .disabled(app.isStarting || app.activeProfile == nil)
+            .opacity(app.isStarting ? 0 : 1)
+            .overlay { if app.isStarting { ProgressView().controlSize(.small) } }
     }
 
     private func value(_ text: String, _ label: String) -> some View {

@@ -17,6 +17,11 @@ enum Format {
     }
     static func count(_ n: Int) -> String { n.formatted(.number.locale(de)) }
     static func energy(_ kcal: Double) -> String { count(Int(kcal)) + " kcal" }
+    /// Das Land steht vorn, damit es auch bei wenig Platz lesbar bleibt.
+    static func place(_ name: String?, country: String?) -> String? {
+        let parts = [country, name == country ? nil : name].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
     static func date(_ d: Date) -> String {
         d.formatted(.dateTime.weekday(.abbreviated).day().month().year().hour().minute().locale(de))
     }
