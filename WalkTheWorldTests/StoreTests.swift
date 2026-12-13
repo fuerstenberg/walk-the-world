@@ -50,6 +50,23 @@ import Foundation
     }
 }
 
+@Test func googleKeyIsKeptInSettings() {
+    let d = MemoryDefaults()
+    GoogleKey.save("  abc\n", in: d)
+    #expect(GoogleKey.load(from: d, old: { Issue.record("Schlüsselbund gefragt"); return nil }) == "abc")
+    GoogleKey.save("", in: d)
+    #expect(GoogleKey.load(from: d, old: { Issue.record("Schlüsselbund gefragt"); return nil }) == nil)
+}
+
+@Test(arguments: ["alt", nil]) func keychainIsAskedOnlyOnce(old: String?) {
+    let d = MemoryDefaults()
+    var asked = 0
+    for _ in 0..<3 {
+        #expect(GoogleKey.load(from: d, old: { asked += 1; return old }) == old)
+    }
+    #expect(asked == 1)
+}
+
 @Test func placeChangeSplitsTrack() {
     let track = [Coordinate(lat: 0, lng: 0), Coordinate(lat: 0, lng: 0.0001), Coordinate(lat: 40, lng: 10)]
     #expect(track.walkedSegments.map(\.count) == [2, 1])

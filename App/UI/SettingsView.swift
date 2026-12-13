@@ -41,35 +41,34 @@ private struct StreetSettings: View {
 private struct GoogleSettings: View {
     @Environment(AppModel.self) private var app
     @State private var key = ""
-    @State private var hasKey = KeychainStore.googleKey() != nil
-    @State private var note: String?
+    @State private var saved = ""
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("Zustand", value: hasKey ? "Schlüssel ist hinterlegt" : "Noch kein Schlüssel")
-                SecureField(hasKey ? "Schlüssel ersetzen" : "API-Schlüssel", text: $key)
-                HStack {
-                    Button("Sichern") { store(key) }.disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
-                    if hasKey { Button("Entfernen", role: .destructive) { store(nil) } }
-                    if let note { Text(note).foregroundStyle(.secondary) }
-                }
+                TextField("API-Schlüssel", text: $key, prompt: Text("Noch kein Schlüssel")).onSubmit(store)
+                Button("Sichern", action: store)
+                    .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines) == saved)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Der Schlüssel liegt nur im Schlüsselbund dieses Macs. Setze im Google-Konto ein Tageslimit, damit keine unerwarteten Kosten entstehen; die Schritte stehen in der README.")
+                    Text("Der Schlüssel liegt unverschlüsselt in den Einstellungen dieser App. Setze im Google-Konto ein Tageslimit, damit keine unerwarteten Kosten entstehen; die Schritte stehen in der README.")
                     Link("Google Cloud Console öffnen", destination: URL(string: "https://console.cloud.google.com/google/maps-apis/credentials")!)
                 }
                 .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: load)
     }
 
-    private func store(_ new: String?) {
-        let ok = KeychainStore.setGoogleKey(new)
-        hasKey = KeychainStore.googleKey() != nil
-        key = ""
-        note = ok ? (new == nil ? "Entfernt." : "Gesichert.") : "Der Schlüsselbund hat das Sichern abgelehnt."
+    private func load() {
+        saved = GoogleKey.load() ?? ""
+        key = saved
+    }
+
+    private func store() {
+        GoogleKey.save(key)
+        load()
         Task { await app.reloadStreetView() }
     }
 }

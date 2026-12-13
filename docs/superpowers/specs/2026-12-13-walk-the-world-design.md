@@ -169,7 +169,7 @@ Bekommt eine eigene kurze Konzeptrunde, sobald Stufe 1 läuft. Fest steht:
   App-Lauf, Weitergehen per `setPano`), Brücke zwischen Swift und JavaScript.
 - Die Bewegungslogik (Meter-Guthaben, Wahl der Verbindung, Kreuzungserkennung) ist reine Logik
   ohne Oberfläche und wird mit Tests abgedeckt.
-- API-Schlüssel im Schlüsselbund; nie im Code oder im Repository.
+- API-Schlüssel unverschlüsselt in den App-Einstellungen (Renés Wunsch, damit macOS nicht nach dem Passwort fragt); nie im Code oder im Repository.
 - Kostenschutz: Tageslimit für die API im Google-Konto; Anleitung dazu in der App/README.
 
 ## Klärungen nach dem Gegenlesen (Claudes Entscheidungen, von René zu prüfen)

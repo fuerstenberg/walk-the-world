@@ -35,7 +35,8 @@ Zum Entwickeln: `xcodegen generate` und danach `WalkTheWorld.xcodeproj` öffnen.
 4. **Kostenschutz:** unter [Kontingente](https://console.cloud.google.com/google/maps-apis/quotas) für die
    Maps JavaScript API ein niedriges Tageslimit setzen und unter
    [Budgets](https://console.cloud.google.com/billing/budgets) einen Alarm bei 1 € anlegen.
-5. In der App: Einstellungen (⌘,) → Google → Schlüssel einfügen → Sichern. Er liegt nur im Schlüsselbund.
+5. In der App: Einstellungen (⌘,) → Google → Schlüssel einfügen → Sichern. Er liegt unverschlüsselt in den
+   Einstellungen der App (`~/Library/Preferences/biz.fuerstenberg.WalkTheWorld.plist`), nie im Repository.
 
 Google rechnet „Dynamic Street View“ pro erzeugtem Panorama ab (5.000 im Monat frei). Die App erzeugt pro Start
 genau eines. **Noch nicht geprüft:** ob das Weitergehen darin wirklich nichts kostet. Nach dem ersten längeren Lauf

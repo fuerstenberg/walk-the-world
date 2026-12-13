@@ -52,6 +52,9 @@ final class MemoryDefaults: UserDefaults {
     private var values: [String: Double] = [:]
     override func double(forKey key: String) -> Double { values[key] ?? 0 }
     override func set(_ value: Double, forKey key: String) { values[key] = value }
+    private var strings: [String: String] = [:]
+    override func string(forKey key: String) -> String? { strings[key] }
+    override func set(_ value: Any?, forKey key: String) { strings[key] = value as? String }
 }
 
 @MainActor struct AppModelTests {

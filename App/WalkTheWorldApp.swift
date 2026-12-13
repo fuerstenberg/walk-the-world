@@ -26,7 +26,7 @@ import WalkCore
         let app = AppModel(context: container.mainContext,
                            treadmill: simulate ? SimulatedTreadmill() : BluetoothTreadmill(),
                            streetView: StreetViewBridge(),
-                           apiKey: { noKey ? "" : KeychainStore.googleKey() },
+                           apiKey: { noKey ? "" : GoogleKey.load() },
                            countryAt: Country.name)
         _app = State(initialValue: app)
         delegate.app = app
