@@ -1,0 +1,7 @@
+.superpowers/
+.impeccable/
+*.xcodeproj
+.build/
+build/
+DerivedData/
+.DS_Store

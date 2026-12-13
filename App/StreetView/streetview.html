@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<style>html, body, #pano { margin: 0; width: 100%; height: 100%; background: #14181c; overflow: hidden }</style>
+<div id="pano"></div>
+<script>
+// Alle Funktionen werden aus StreetViewBridge.swift aufgerufen und liefern JSON oder werfen 'network'.
+let service, panorama;
+let targetHeading = 0, lookTimer = null, dragging = false, animation = 0, moves = 0;
+
+window.gm_authFailure = () => window.webkit.messageHandlers.authFailure.postMessage('');
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('network')), ms))]);
+}
+
+async function start(key) {
+  if (service) return;
+  const loaded = new Promise((yes, no) => {
+    window.mapsReady = yes;
+    const s = document.createElement('script');
+    const q = new URLSearchParams({ v: 'weekly', loading: 'async', callback: 'mapsReady', language: 'de' });
+    if (key) q.set('key', key);
+    s.src = 'https://maps.googleapis.com/maps/api/js?' + q;
+    s.onerror = () => { s.remove(); no(new Error('network')); };
+    document.head.append(s);
+  });
+  await withTimeout(loaded, 15000);
+  await withTimeout(google.maps.importLibrary('streetView'), 15000);
+  service = new google.maps.StreetViewService();
+}
+
+// Nächstes Außenbild; erst eng, dann weiter suchen, weil Ortsmitten oft neben der Straße liegen.
+async function find(lat, lng) {
+  for (const radius of [100, 1000]) {
+    try {
+      const { data } = await withTimeout(service.getPanorama({
+        location: { lat, lng }, radius,
+        // GOOGLE schließt einzelne Nutzerfotos aus, von denen aus es keinen Weg weiter gibt.
+        sources: [google.maps.StreetViewSource.OUTDOOR, google.maps.StreetViewSource.GOOGLE],
+        preference: google.maps.StreetViewPreference.NEAREST,
+      }), 10000);
+      if (data.links?.length) return data;
+    } catch (e) {
+      if (e.code !== 'ZERO_RESULTS') throw new Error('network');
+    }
+  }
+  return null;
+}
+
+async function jump(lat, lng, heading) {
+  const move = ++moves;
+  const data = await find(lat, lng);
+  if (move !== moves) throw new Error('superseded');
+  if (!data) return null;
+  const h = heading ?? data.tiles?.centerHeading ?? data.links?.[0]?.heading ?? 0;
+  targetHeading = h;
+  if (!panorama) {
+    // Das EINE Panorama-Objekt: Google rechnet pro Erzeugung ab, nicht pro Bild.
+    panorama = new google.maps.StreetViewPanorama(document.getElementById('pano'), {
+      pov: { heading: h, pitch: 0 }, zoom: 0.6, disableDefaultUI: true, clickToGo: false,
+      linksControl: false, keyboardShortcuts: false, motionTracking: false, scrollwheel: false,
+    });
+    watchMouse();
+  }
+  stopLooking();
+  const node = await show(data.location.pano);
+  panorama.setPov({ heading: h, pitch: 0 });
+  return JSON.stringify({ node, heading: h });
+}
+
+async function step(pano, heading) {
+  const before = panorama.getPano(), move = ++moves;
+  try {
+    const node = await show(pano);
+    targetHeading = heading;
+    if (!lookTimer && !dragging) turnTo(heading);
+    return JSON.stringify(node);
+  } catch (e) {
+    if (move === moves) panorama.setPano(before);   // nicht, wenn inzwischen ein neuer Ort gewählt wurde
+    throw e;
+  }
+}
+
+// Wechselt das Bild und wartet, bis Ort und Verbindungen dazu geladen sind.
+function show(pano) {
+  return new Promise((yes, no) => {
+    const listeners = [];
+    const done = (f, v) => { clearTimeout(timeout); clearInterval(poll); listeners.forEach(l => l.remove()); f(v); };
+    let loadedSince = 0;
+    const check = () => {
+      const loc = panorama.getLocation(), links = panorama.getLinks();
+      if (panorama.getPano() !== pano || loc?.pano !== pano || !loc.latLng || !links) return;
+      // Verbindungen treffen manchmal kurz nach dem Ort ein.
+      loadedSince ||= Date.now();
+      if (!links.length && Date.now() - loadedSince < 1500) return;
+      done(yes, {
+        panoID: pano,
+        coordinate: { lat: loc.latLng.lat(), lng: loc.latLng.lng() },
+        links: links.filter(l => l?.pano).map(l => ({ panoID: l.pano, heading: l.heading ?? 0 })),
+        description: loc.shortDescription || loc.description || null,
+      });
+    };
+    for (const e of ['links_changed', 'position_changed', 'status_changed'])
+      listeners.push(panorama.addListener(e, () => setTimeout(check, 0)));
+    const poll = setInterval(check, 250);
+    const timeout = setTimeout(() => done(no, new Error('network')), 8000);
+    panorama.setPano(pano);
+  });
+}
+
+function turnTo(heading) {
+  const from = panorama.getPov(), run = ++animation, t0 = performance.now();
+  const d = ((heading - from.heading + 540) % 360 + 360) % 360 - 180;
+  const frame = t => {
+    if (run !== animation) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / 900)), e = k * k * (3 - 2 * k);
+    panorama.setPov({ heading: from.heading + d * e, pitch: from.pitch * (1 - e) });
+    if (k < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// Mit der Maus umsehen; 5 s nach dem Loslassen dreht der Blick zurück in Laufrichtung.
+function stopLooking() { clearTimeout(lookTimer); lookTimer = null; dragging = false; }
+function watchMouse() {
+  addEventListener('pointerdown', () => { stopLooking(); dragging = true; animation++; }, true);
+  const release = () => {
+    if (!dragging) return;
+    stopLooking();
+    lookTimer = setTimeout(() => { lookTimer = null; turnTo(targetHeading); }, 5000);
+  };
+  addEventListener('pointerup', release, true);
+  addEventListener('pointercancel', release, true);
+  addEventListener('blur', release);
+}
+</script>
+</html>

@@ -1,0 +1,54 @@
+name: WalkTheWorld
+options:
+  bundleIdPrefix: biz.fuerstenberg
+  deploymentTarget: { macOS: "14.0" }
+packages:
+  WalkCore: { path: Packages/WalkCore }
+  KeyboardShortcuts: { url: https://github.com/sindresorhus/KeyboardShortcuts, from: 2.0.0 }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  WalkTheWorld:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - package: WalkCore
+      - package: KeyboardShortcuts
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Walk the World
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: "1.0"
+        LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.healthcare-fitness
+        NSBluetoothAlwaysUsageDescription: Walk the World verbindet sich mit deinem Walking Pad.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: biz.fuerstenberg.WalkTheWorld
+        ENABLE_HARDENED_RUNTIME: NO
+  WalkTheWorldTests:
+    type: bundle.unit-test
+    platform: macOS
+    # Ohne Host-App, damit Tests weder Fenster noch Bluetooth-Freigabe auslösen.
+    sources:
+      - WalkTheWorldTests
+      - path: App
+        excludes: [WalkTheWorldApp.swift]
+    dependencies:
+      - package: WalkCore
+      - package: KeyboardShortcuts
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  WalkTheWorld:
+    build:
+      targets: { WalkTheWorld: all, WalkTheWorldTests: [test] }
+    run: { config: Debug }
+    test: { targets: [WalkTheWorldTests] }
