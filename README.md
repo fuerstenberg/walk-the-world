@@ -9,10 +9,10 @@
   A native macOS app for Bluetooth walking pads.
 </p>
 
+https://github.com/user-attachments/assets/747daa5a-0ac0-4ac4-8234-6935021cc708
+
 <p align="center">
-  <a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" width="720" alt="Walk the World in action: starting the belt and walking through Brooklyn, London, Times Square and Positano"></a>
-  <br>
-  <a href="docs/media/demo.mp4"><b>▶ Watch the full video</b></a> (1 minute, no sound)
+  1 minute, no sound. Player not showing? <a href="docs/media/demo.mp4">Open the video file</a>.
 </p>
 
 Put your walking pad under the desk, pick a place on Earth and start walking. The app reads the belt speed over
@@ -197,11 +197,11 @@ xcodegen generate && xcodebuild test -scheme WalkTheWorld -destination 'platform
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). You may use, change, fork and share this project for noncommercial purposes,
-as long as you pass on the license and its copyright notice. Commercial use, including selling it, is not allowed.
+Copyright (c) 2026 René Fürstenberg
 
-Because of that restriction, the project is *source-available* rather than open source as defined by the
-[Open Source Initiative](https://opensource.org/osd).
+[GNU General Public License v3.0](LICENSE). You may use, change, fork and share this project, also commercially. If you
+distribute the app or a modified version, you must provide its source code under the same license and keep the copyright
+notices. The software comes without any warranty.
 
 The license does not cover Google Street View and Apple Maps content, including what is visible in the images and the
 video here. That content belongs to Google, Apple and their data providers. This project is not affiliated with Google,
